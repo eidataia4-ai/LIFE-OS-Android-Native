@@ -288,7 +288,7 @@ if required_lock_line not in t:
 t = t.replace(required_lock_line, '''val lockPreference by (activity?.lifeStore?.data?.map { it[lockKey] ?: "off" })?.collectAsState(initial = "loading") ?: remember { mutableStateOf("loading") }
     val lockEnabled = lockPreference == "on"''', 1)
 if "import androidx.lifecycle.Lifecycle" not in t:
-    t = t.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\\nimport androidx.lifecycle.Lifecycle\\nimport androidx.lifecycle.LifecycleEventObserver", 1)
+    t = t.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\nimport androidx.lifecycle.Lifecycle\nimport androidx.lifecycle.LifecycleEventObserver", 1)
 observer_anchor = 'var authMessage by remember { mutableStateOf("") }'
 if observer_anchor not in t:
     raise SystemExit("Biometric state anchor not found; refusing to skip foreground lock")
