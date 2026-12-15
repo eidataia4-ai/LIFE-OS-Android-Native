@@ -184,7 +184,98 @@ if 'android:roundIcon=' in manifest_text:
 manifest.write_text(manifest_text, encoding="utf-8")
 print("Installed LIFE OS launcher icon resources.")
 
-
-print('\n===== LIFEOS_MAINACTIVITY_BEGIN =====')
-print(path.read_text(encoding='utf-8'))
-print('===== LIFEOS_MAINACTIVITY_END =====')
+from pathlib import Path
+p=Path("app/src/main/java/com/lifeos/app/MainActivity.kt")
+t=p.read_text(encoding="utf-8")
+def imp(x):
+    global t
+    if x not in t: t=t.replace("import android.Manifest",x+"\nimport android.Manifest",1)
+for x in ["import android.app.Activity","import android.hardware.biometrics.BiometricPrompt","import android.os.CancellationSignal","import android.widget.NumberPicker","import androidx.compose.ui.viewinterop.AndroidView"]:
+    imp(x)
+t=t.replace('val formatKey = stringPreferencesKey("time_format")','val formatKey = stringPreferencesKey("time_format")\n    val lockKey = stringPreferencesKey("biometric_lock")')
+t=t.replace('val timeFormat by (activity?.lifeStore?.data?.map { it[formatKey] ?: "12" })?.collectAsState(initial = "12") ?: remember { mutableStateOf("12") }','''val timeFormat by (activity?.lifeStore?.data?.map { it[formatKey] ?: "12" })?.collectAsState(initial = "12") ?: remember { mutableStateOf("12") }
+    val lockEnabled by (activity?.lifeStore?.data?.map { it[lockKey] == "on" })?.collectAsState(initial = false) ?: remember { mutableStateOf(false) }
+    var unlocked by remember { mutableStateOf(false) }
+    var authMessage by remember { mutableStateOf("") }''')
+t=t.replace('var start by remember { mutableStateOf("") }\n    var end by remember { mutableStateOf("") }','var start by remember { mutableStateOf("") }\n    var end by remember { mutableStateOf("") }\n    var showStartPicker by remember { mutableStateOf(false) }\n    var showEndPicker by remember { mutableStateOf(false) }')
+t=t.replace('    MaterialTheme(colorScheme = darkColorScheme(primary = MINT, secondary = GREEN, background = BG, surface = PANEL)) {','''    if (lockEnabled && !unlocked) {
+        MaterialTheme(colorScheme = darkColorScheme(primary = MINT, secondary = GREEN, background = BG, surface = PANEL)) {
+            Column(Modifier.fillMaxSize().background(BG).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("LIFE OS", color = MINT, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                Text("التطبيق محمي بالبصمة", color = Color.White, fontSize = 18.sp)
+                Button(onClick = {
+                    val host = activity
+                    if (host != null && Build.VERSION.SDK_INT >= 28) {
+                        val prompt = BiometricPrompt.Builder(host).setTitle("فتح LIFE OS")
+                            .setSubtitle("استخدم بصمتك أو قفل شاشة الهاتف")
+                            .setDescription("التحقق مطلوب لحماية بياناتك")
+                            .setDeviceCredentialAllowed(true).build()
+                        prompt.authenticate(CancellationSignal(), host.mainExecutor,
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) { unlocked = true; authMessage = "" }
+                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { authMessage = errString?.toString() ?: "تعذر التحقق" }
+                                override fun onAuthenticationFailed() { authMessage = "لم يتم التعرف على البصمة" }
+                            })
+                    } else authMessage = "البصمة غير مدعومة على هذا الإصدار"
+                }, colors = ButtonDefaults.buttonColors(containerColor = GREEN)) { Text("فتح بالبصمة") }
+                if (authMessage.isNotBlank()) Text(authMessage, color = MUTED)
+            }
+        }
+    } else MaterialTheme(colorScheme = darkColorScheme(primary = MINT, secondary = GREEN, background = BG, surface = PANEL)) {''')
+t=t.replace('''{ if (Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) })''','''{ if (Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) },
+                    lockEnabled, { v -> scope.launch { activity?.lifeStore?.edit { it[lockKey] = if (v) "on" else "off" } }; unlocked = !v })''')
+t=t.replace('''OutlinedTextField(start, { start = it }, label = { Text("من (08:30 AM)") }, modifier = Modifier.weight(1f), singleLine = true)
+                                OutlinedTextField(end, { end = it }, label = { Text("إلى") }, modifier = Modifier.weight(1f), singleLine = true)''','''OutlinedButton(onClick = { showStartPicker = true }, modifier = Modifier.weight(1f)) { Text("من: " + displayTime(start)) }
+                                OutlinedButton(onClick = { showEndPicker = true }, modifier = Modifier.weight(1f)) { Text("إلى: " + displayTime(end)) }''')
+t=t.replace('''    MaterialTheme(colorScheme = darkColorScheme(primary = MINT, secondary = GREEN, background = BG, surface = PANEL)) {''','''    if (showStartPicker) WheelTimePickerDialog("وقت البداية", start, { start = it }, { showStartPicker = false })
+    if (showEndPicker) WheelTimePickerDialog("وقت النهاية", end, { end = it }, { showEndPicker = false })
+    MaterialTheme(colorScheme = darkColorScheme(primary = MINT, secondary = GREEN, background = BG, surface = PANEL)) {''',1) if False else t
+# Insert dialogs at function scope immediately before biometric gate
+t=t.replace('''    if (lockEnabled && !unlocked) {''','''    if (showStartPicker) WheelTimePickerDialog("وقت البداية", start, { start = it }, { showStartPicker = false })
+    if (showEndPicker) WheelTimePickerDialog("وقت النهاية", end, { end = it }, { showEndPicker = false })
+    if (lockEnabled && !unlocked) {''',1)
+t=t.replace('''fun Settings(format: String, setFormat: (String) -> Unit, entries: List<Entry>,
+             export: () -> Unit, import: () -> Unit, notifications: () -> Unit) {''','''fun Settings(format: String, setFormat: (String) -> Unit, entries: List<Entry>,
+             export: () -> Unit, import: () -> Unit, notifications: () -> Unit,
+             lockEnabled: Boolean, setLock: (Boolean) -> Unit) {''')
+t=t.replace('''    Spacer(Modifier.height(10.dp))
+    Button(onClick = notifications''','''    Spacer(Modifier.height(10.dp))
+    Text("الخصوصية والأمان", color = MINT, fontWeight = FontWeight.Bold)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("قفل التطبيق بالبصمة", color = Color.White)
+            Text("يتطلب بصمة أو قفل شاشة الهاتف عند فتح التطبيق", color = MUTED, fontSize = 10.sp)
+        }
+        Switch(checked = lockEnabled, onCheckedChange = setLock)
+    }
+    Spacer(Modifier.height(10.dp))
+    Button(onClick = notifications''')
+anchor='@Composable\nfun Home(entries: List<Entry>, navigate: (String) -> Unit) {'
+wheel=r'''
+private fun displayTime(value: String): String {
+    val parsed = runCatching { LocalTime.parse(value) }.getOrNull() ?: return if (value.isBlank()) "اختيار الوقت" else value
+    return parsed.format(DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.US))
+}
+@Composable
+fun WheelTimePickerDialog(title: String, initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    val init = runCatching { LocalTime.parse(initial) }.getOrNull() ?: LocalTime.of(8,0)
+    var hour by remember { mutableIntStateOf((init.hour % 12).let { if (it == 0) 12 else it }) }
+    var minute by remember { mutableIntStateOf(init.minute) }
+    var period by remember { mutableIntStateOf(if (init.hour >= 12) 1 else 0) }
+    AlertDialog(onDismissRequest=onDismiss, title={ Text(title, color=Color.White) },
+        text={ Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center, verticalAlignment=Alignment.CenterVertically) {
+            AndroidView(factory={ c -> NumberPicker(c).apply { minValue=1; maxValue=12; value=hour; wrapSelectorWheel=true; setOnValueChangedListener { _,_,v -> hour=v } } },
+                update={ it.value=hour }, modifier=Modifier.width(76.dp).height(150.dp))
+            Text(":", color=Color.White, fontSize=25.sp)
+            AndroidView(factory={ c -> NumberPicker(c).apply { minValue=0; maxValue=59; value=minute; setFormatter { "%02d".format(it) }; wrapSelectorWheel=true; setOnValueChangedListener { _,_,v -> minute=v } } },
+                update={ it.value=minute }, modifier=Modifier.width(76.dp).height(150.dp))
+            AndroidView(factory={ c -> NumberPicker(c).apply { minValue=0; maxValue=1; displayedValues=arrayOf("AM","PM"); value=period; setOnValueChangedListener { _,_,v -> period=v } } },
+                update={ it.value=period }, modifier=Modifier.width(76.dp).height(150.dp))
+        } },
+        confirmButton={ TextButton(onClick={ val h=(hour%12)+if(period==1) 12 else 0; onConfirm("%02d:%02d".format(h,minute)); onDismiss() }) { Text("تأكيد",color=MINT) } },
+        dismissButton={ TextButton(onClick=onDismiss) { Text("إلغاء",color=MUTED) } }, containerColor=PANEL)
+}
+'''
+if anchor in t and "fun WheelTimePickerDialog(" not in t: t=t.replace(anchor,wheel+anchor,1)
+p.write_text(t,encoding="utf-8")
+print("Added biometric lock and AM/PM numeric wheel picker.")
