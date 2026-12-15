@@ -29,11 +29,14 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Reassemble verified source archive
+      - name: Reassemble source archive
         run: |
           cat source-part-*.b64 | base64 --decode > LIFE-OS-Android-Native-v3-source.zip
           unzip -t LIFE-OS-Android-Native-v3-source.zip
           unzip -o LIFE-OS-Android-Native-v3-source.zip -d .
+
+      - name: Apply Kotlin source fixes
+        run: python3 scripts/ci-fix-source.py
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
