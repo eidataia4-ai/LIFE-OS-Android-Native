@@ -183,3 +183,8 @@ if 'android:roundIcon=' in manifest_text:
     manifest_text = _re.sub(r'android:roundIcon="[^"]+"', 'android:roundIcon="@mipmap/ic_launcher"', manifest_text, count=1)
 manifest.write_text(manifest_text, encoding="utf-8")
 print("Installed LIFE OS launcher icon resources.")
+
+
+print('\n===== LIFEOS_MAINACTIVITY_BEGIN =====')
+print(path.read_text(encoding='utf-8'))
+print('===== LIFEOS_MAINACTIVITY_END =====')
