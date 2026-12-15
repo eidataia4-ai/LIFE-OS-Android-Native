@@ -87,7 +87,7 @@ private fun DayOfWeek.englishShortName(): String = when (this) {
 """
 if "fun DayOfWeek.englishShortName()" not in text:
     anchor = "private val ComponentActivity.lifeStore"
-    text = text.replace(anchor, weekday_helper + "\\n" + anchor, 1)
+    text = text.replace(anchor, weekday_helper + "\n" + anchor, 1)
 text = text.replace(
     "modifier = Modifier.align(Alignment.CenterHorizontally))",
     "modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)"
