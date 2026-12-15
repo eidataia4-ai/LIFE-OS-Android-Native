@@ -279,3 +279,39 @@ fun WheelTimePickerDialog(title: String, initial: String, onConfirm: (String) ->
 if anchor in t and "fun WheelTimePickerDialog(" not in t: t=t.replace(anchor,wheel+anchor,1)
 p.write_text(t,encoding="utf-8")
 print("Added biometric lock and AM/PM numeric wheel picker.")
+
+# Harden biometric gating: do not render private app content until DataStore has loaded,
+# and require a fresh unlock after the activity leaves the foreground.
+required_lock_line = 'val lockEnabled by (activity?.lifeStore?.data?.map { it[lockKey] == "on" })?.collectAsState(initial = false) ?: remember { mutableStateOf(false) }'
+if required_lock_line not in t:
+    raise SystemExit("Biometric lock preference declaration not found; refusing unsafe partial patch")
+t = t.replace(required_lock_line, '''val lockPreference by (activity?.lifeStore?.data?.map { it[lockKey] ?: "off" })?.collectAsState(initial = "loading") ?: remember { mutableStateOf("loading") }
+    val lockEnabled = lockPreference == "on"''', 1)
+if "import androidx.lifecycle.Lifecycle" not in t:
+    t = t.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\\nimport androidx.lifecycle.Lifecycle\\nimport androidx.lifecycle.LifecycleEventObserver", 1)
+observer_anchor = 'var authMessage by remember { mutableStateOf("") }'
+if observer_anchor not in t:
+    raise SystemExit("Biometric state anchor not found; refusing to skip foreground lock")
+t = t.replace(observer_anchor, observer_anchor + '''
+    DisposableEffect(activity, lockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && lockEnabled) unlocked = false
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }''', 1)
+gate_anchor = '    if (lockEnabled && !unlocked) {'
+if gate_anchor not in t:
+    raise SystemExit("Biometric screen gate not found")
+t = t.replace(gate_anchor, '''    if (lockPreference == "loading") {
+        MaterialTheme(colorScheme = darkColorScheme(primary = MINT, secondary = GREEN, background = BG, surface = PANEL)) {
+            Box(Modifier.fillMaxSize().background(BG), contentAlignment = Alignment.Center) {
+                Text("LIFE OS", color = MINT, fontSize = 28.sp, fontWeight = FontWeight.Black)
+            }
+        }
+    } else if (lockEnabled && !unlocked) {''', 1)
+if "Lifecycle.Event.ON_STOP" not in t or 'lockPreference == "loading"' not in t:
+    raise SystemExit("Biometric hardening verification failed")
+path.write_text(t, encoding="utf-8")
+print("Hardened biometric startup gate and foreground relock.")
+
