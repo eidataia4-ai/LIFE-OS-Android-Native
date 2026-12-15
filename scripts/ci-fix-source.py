@@ -71,6 +71,23 @@ text = text.replace(
     "val weekday = arabicWeekday(LocalDate.now())",
     "val weekday = LocalDate.now().dayOfWeek.arabicName()"
 )
+
+# Display compact English weekday labels in the calendar and weekly headers.
+text = text.replace(".dayOfWeek.arabicName()", ".dayOfWeek.englishShortName()")
+weekday_helper = """
+private fun DayOfWeek.englishShortName(): String = when (this) {
+    DayOfWeek.MONDAY -> "Mon"
+    DayOfWeek.TUESDAY -> "Tue"
+    DayOfWeek.WEDNESDAY -> "Wed"
+    DayOfWeek.THURSDAY -> "Thu"
+    DayOfWeek.FRIDAY -> "Fri"
+    DayOfWeek.SATURDAY -> "Sat"
+    DayOfWeek.SUNDAY -> "Sun"
+}
+"""
+if "fun DayOfWeek.englishShortName()" not in text:
+    anchor = "private val ComponentActivity.lifeStore"
+    text = text.replace(anchor, weekday_helper + "\\n" + anchor, 1)
 text = text.replace(
     "modifier = Modifier.align(Alignment.CenterHorizontally))",
     "modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)"
